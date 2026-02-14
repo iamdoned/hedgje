@@ -1,0 +1,16 @@
+[project]
+name = "hedgje"
+version = "0.1.0"
+description = "HEDGJE - Automated Chart Trading System"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "altair<5",
+    "mplfinance>=0.12.10b0",
+    "pandas>=3.0.0",
+    "plotly>=6.5.2",
+    "pyyaml>=6.0.3",
+    "requests>=2.32.5",
+    "streamlit>=1.19.0",
+    "websocket-client>=1.9.0",
+]
