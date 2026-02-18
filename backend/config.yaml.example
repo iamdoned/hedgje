@@ -1,0 +1,16 @@
+# config.yaml
+# [주의] 이 파일은 절대 Git에 올리지 마십시오.
+# 차트 분석 전용 설정
+
+my_app: "your app key"
+my_sec: "your secret key"
+my_acct_stock: "your account number"
+my_prod: "01"
+
+# 모의투자 여부 (True: 모의투자 / False: 실전투자)
+# *단순 조회라도 모의/실전 키가 다르므로 발급받은 곳에 맞춰 설정 필수
+Mock: true
+
+# API 기본 URL (자동 설정용 참고)
+# 모의: https://openapivts.koreainvestment.com:29443
+# 실전: https://openapi.koreainvestment.com:9443

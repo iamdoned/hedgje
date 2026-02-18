@@ -1,21 +1,31 @@
 # .gitignore
 
-# 1. 보안 파일 (1급 기밀 - 절대 업로드 금지)
+# === 보안 파일 (절대 업로드 금지) ===
 config.yaml
 kis_devlp.yaml
 *.pem
 secrets.yaml
 config_keys.yaml
-token_data.yaml   # (중요) 자동 생성되는 접근 토큰 파일
+token_data.yaml
 
-# 2. 가상환경 및 시스템 (uv 및 Python 표준)
+# === 가상환경 및 시스템 ===
 __pycache__/
 *.py[cod]
-.venv/            # (중요) uv가 생성한 가상환경 폴더
-venv/             # (예비) 일반 venv
+.venv/
+venv/
 .env
 .DS_Store
 
-# 3. 로그 및 데이터
+# === 로그 및 데이터 ===
 logs/
-data/             # (선택) 수집된 로컬 데이터 파일
+data/
+
+# === 런타임 캐시 / 사용자 데이터 ===
+stock_codes.json
+favorites.json
+
+# === Node.js / Frontend ===
+node_modules/
+dist/
+dist-ssr/
+*.local
