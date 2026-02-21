@@ -232,7 +232,7 @@ def get_minute_ohlcv(code: str, minute: int = 10):
 
     print(f"[요청] {code} 분봉({minute}분) 데이터 로딩 중...")
 
-    for _ in range(10):  # 최대 10페이지
+    for _ in range(30):  # 최대 30페이지 (장 전체 커버)
         params = {
             "FID_ETC_CLS_CODE": "",
             "FID_COND_MRKT_DIV_CODE": "J",
@@ -255,8 +255,6 @@ def get_minute_ohlcv(code: str, minute: int = 10):
         # 다음 페이지
         oldest_time = sorted([x.get('stck_cntg_hour', '') for x in items])[0]
         if not oldest_time or oldest_time <= "090000":
-            break
-        if len(items) < 10:
             break
         fid_input_hour = oldest_time
         time.sleep(0.05)
@@ -299,4 +297,94 @@ def get_minute_ohlcv(code: str, minute: int = 10):
     df = df.sort_values('Date').reset_index(drop=True)
 
     print(f"[성공] {code} 분봉 {len(df)}건 로딩 완료")
+    return df
+
+
+def get_overseas_minute_ohlcv(code: str, excd: str, minute: int = 10):
+    """해외주식 분봉 조회 (HHDFS76950200). 당일 데이터만 제공."""
+    config = load_config()
+    base_url = get_base_url(config.get('Mock', True))
+    tr_id = "HHDFS76950200"
+    path = "/uapi/overseas-price/v1/quotations/inquire-time-itemchartprice"
+    url = f"{base_url}{path}"
+    headers = get_common_headers(tr_id)
+
+    all_items = []
+    next_key = ""
+
+    print(f"[요청] 해외 {excd}:{code} 분봉({minute}분) 데이터 로딩 중...")
+
+    # NMIN_LCLS_CD: "0"=1분
+    for _ in range(30):
+        params = {
+            "AUTH": "",
+            "EXCD": excd,
+            "SYMB": code,
+            "NMIN": "1",
+            "PINC": "1" if next_key else "0",
+            "NEXT": next_key,
+            "NREC": "120",
+            "FILL": "",
+            "KEYB": next_key,
+        }
+
+        res = requests.get(url, headers=headers, params=params)
+        if res.status_code != 200:
+            break
+
+        data = res.json()
+        items = data.get('output2', [])
+        if not items:
+            break
+
+        all_items.extend(items)
+
+        # 연속 조회 키
+        new_key = data.get('output1', {}).get('next_key', '')
+        if not new_key or new_key == next_key:
+            break
+        next_key = new_key
+        time.sleep(0.05)
+
+    if not all_items:
+        return pd.DataFrame()
+
+    df = pd.DataFrame(all_items)
+
+    # 필드: xymd(날짜), xhms(시각), open, high, low, last(종가), evol(거래량)
+    needed_map = {
+        'xymd': 'Date', 'xhms': 'Time',
+        'open': 'Open', 'high': 'High', 'low': 'Low', 'last': 'Close', 'evol': 'Volume'
+    }
+    for col in needed_map:
+        if col not in df.columns:
+            df[col] = ''
+
+    df = df[list(needed_map.keys())]
+    df.columns = list(needed_map.values())
+    df = df.drop_duplicates(subset=['Date', 'Time'])
+
+    numeric_cols = ['Open', 'High', 'Low', 'Close', 'Volume']
+    df[numeric_cols] = df[numeric_cols].apply(pd.to_numeric, errors='coerce')
+
+    # 시간 포맷: "YYYYMMDD" + "HHMMSS" → "YYYY-MM-DD HH:MM"
+    df['DateTime'] = df['Date'].astype(str) + df['Time'].astype(str).str.zfill(6)
+    df['DateTime'] = pd.to_datetime(df['DateTime'], format='%Y%m%d%H%M%S', errors='coerce')
+    df = df.dropna(subset=['DateTime'])
+    df['Date'] = df['DateTime'].dt.strftime('%Y-%m-%d %H:%M')
+    df = df.drop(columns=['Time', 'DateTime'])
+
+    # N분봉으로 집계
+    if minute > 1:
+        df['Bucket'] = pd.to_datetime(df['Date'], format='%Y-%m-%d %H:%M')
+        df = df.set_index('Bucket')
+        resampled = df.resample(f'{minute}min', label='left', closed='left').agg({
+            'Open': 'first', 'High': 'max', 'Low': 'min', 'Close': 'last', 'Volume': 'sum'
+        }).dropna()
+        resampled['Date'] = resampled.index.strftime('%Y-%m-%d %H:%M')
+        df = resampled.reset_index(drop=True)
+
+    df = df.sort_values('Date').reset_index(drop=True)
+
+    print(f"[성공] 해외 {excd}:{code} 분봉 {len(df)}건 로딩 완료")
     return df

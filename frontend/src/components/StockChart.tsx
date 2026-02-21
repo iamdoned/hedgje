@@ -14,7 +14,7 @@ import type {
 
 // [데이터 타입 정의]
 export interface ChartData {
-    time: string;
+    time: string | number;   // 일봉: "YYYY-MM-DD", 분봉: Unix timestamp
     open: number;
     high: number;
     low: number;
@@ -37,9 +37,10 @@ export interface RealtimePrice {
 interface StockChartProps {
     data: ChartData[];
     realtimePrice?: RealtimePrice | null;
+    isMinute?: boolean;
 }
 
-const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice }) => {
+const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute = false }) => {
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
@@ -72,7 +73,8 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice }) => {
             },
             timeScale: {
                 borderColor: 'rgba(255,255,255,0.1)',
-                timeVisible: false,
+                timeVisible: isMinute,
+                secondsVisible: false,
             },
         });
 
@@ -117,7 +119,7 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice }) => {
             borderVisible: false,
         });
 
-        // 4. 데이터 주입
+        // 4. 데이터 주입 (time은 App.tsx에서 이미 변환 완료)
         if (data && data.length > 0) {
             candleSeries.setData(data.map(d => ({
                 time: d.time as Time,
@@ -142,8 +144,8 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice }) => {
                     : 'rgba(25,118,210,0.5)',
             })));
 
-            // 기본 표시: 최근 9개월 (~190 거래일)
-            const visibleBars = Math.min(190, data.length);
+            // 기본 표시 범위
+            const visibleBars = Math.min(isMinute ? data.length : 190, data.length);
             chart.timeScale().setVisibleLogicalRange({
                 from: data.length - visibleBars,
                 to: data.length - 1,
@@ -163,11 +165,11 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice }) => {
             ro.disconnect();
             chart.remove();
         };
-    }, [data]);
+    }, [data, isMinute]);
 
-    // 실시간 가격 업데이트 (캔들 + 거래량)
+    // 실시간 가격 업데이트 (캔들 + 거래량) — 일봉 전용
     useEffect(() => {
-        if (!realtimePrice || !candleRef.current || !data.length) return;
+        if (!realtimePrice || !candleRef.current || !data.length || isMinute) return;
 
         const today = new Date().toISOString().split('T')[0];
         const lastDate = data[data.length - 1].time;
