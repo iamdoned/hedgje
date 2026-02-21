@@ -13,9 +13,10 @@ import math
 # 1. 경로 설정
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
-from data_loader import get_daily_ohlcv, get_current_price, get_overseas_daily_ohlcv, get_minute_ohlcv
+from data_loader import get_daily_ohlcv, get_current_price, get_overseas_daily_ohlcv, get_minute_ohlcv, get_overseas_minute_ohlcv
 from utils import add_all_indicators
 from stock_list import search_stocks, load_stock_list, refresh_stock_list, get_stock_market
+from exchange_rate import get_exchange_rate
 
 app = FastAPI()
 
@@ -96,6 +97,12 @@ def api_refresh_stocks():
     return {"message": "갱신 완료", "count": len(stocks)}
 
 
+# ── 환율 조회 ──
+@app.get("/api/exchange-rate")
+def api_exchange_rate():
+    return get_exchange_rate()
+
+
 # ── 즐겨찾기 CRUD ──
 @app.get("/api/favorites")
 def get_favorites():
@@ -148,9 +155,16 @@ def get_chart_data(code: str, days: int = 365, period: str = "D", minute: int | 
     try:
         # 분봉 요청 (국내 전용)
         if minute is not None:
-            if not _is_domestic(code):
-                raise HTTPException(status_code=400, detail="해외 종목 분봉은 지원되지 않습니다.")
-            df = get_minute_ohlcv(code, minute=minute)
+            if _is_domestic(code):
+                df = get_minute_ohlcv(code, minute=minute)
+            else:
+                market = get_stock_market(code)
+                if not market:
+                    raise HTTPException(status_code=404, detail=f"종목({code})의 시장 정보를 찾을 수 없습니다.")
+                excd = MARKET_TO_EXCD.get(market)
+                if not excd:
+                    raise HTTPException(status_code=400, detail=f"시장({market})은 아직 지원되지 않습니다.")
+                df = get_overseas_minute_ohlcv(code, excd, minute=minute)
             if df is None or df.empty:
                 raise HTTPException(status_code=404, detail="분봉 데이터가 없습니다 (장 운영 시간에 조회하세요).")
             # 분봉은 MA 없이 바로 반환
