@@ -138,6 +138,64 @@
   color: #ef5350;
 }
 
+/* ── Chart Legend Bar ── */
+.chart-legend-bar {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 2px 12px;
+  min-height: 28px;
+}
+
+/* ── Signal Toggle Buttons ── */
+.signal-toggles {
+  display: flex;
+  gap: 4px;
+}
+
+.signal-btn {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #888;
+  font-size: 0.65rem;
+  font-weight: 600;
+  padding: 3px 8px;
+  border-radius: 12px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  letter-spacing: 0.02em;
+  font-family: 'Inter', sans-serif;
+}
+
+.signal-btn:hover {
+  border-color: rgba(255, 255, 255, 0.3);
+  color: #bbb;
+}
+
+.signal-btn.active {
+  background: rgba(38, 166, 154, 0.15);
+  border-color: rgba(38, 166, 154, 0.5);
+  color: #26a69a;
+  box-shadow: 0 0 6px rgba(38, 166, 154, 0.2);
+}
+
+/* ── Signal Tooltip ── */
+.signal-tooltip {
+  position: absolute;
+  z-index: 100;
+  background: rgba(20, 20, 25, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 6px;
+  padding: 6px 10px;
+  font-size: 0.7rem;
+  line-height: 1.5;
+  color: #ccc;
+  pointer-events: none;
+  white-space: nowrap;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5);
+}
+
 .price-down {
   color: #42a5f5;
 }

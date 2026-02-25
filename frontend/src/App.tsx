@@ -3,7 +3,7 @@ import './App.css';
 import StockChart from './components/StockChart';
 import SearchBar from './components/SearchBar';
 import Favorites from './components/Favorites';
-import type { ChartData } from './components/StockChart';
+import type { ChartData, Signal } from './components/StockChart';
 import type { RealtimePrice } from './components/StockChart';
 
 interface StockItem {
@@ -32,6 +32,8 @@ function App() {
   const [currency, setCurrency] = useState<'KRW' | 'USD'>('KRW');
   const [exchangeRate, setExchangeRate] = useState<number>(1450);
   const [isMinuteMode, setIsMinuteMode] = useState(false);
+  const [signals, setSignals] = useState<Signal[]>([]);
+  const [activeIndicators, setActiveIndicators] = useState<string[]>([]);
 
   const isDomestic = /^\d{6}$/.test(stockCode);
 
@@ -114,7 +116,7 @@ function App() {
     setIsMinuteMode(isMinute);
 
     if (isMinute) {
-      // 분봉: 단일 요청
+      // 분봉: 단일 요청 (시그널 없음)
       fetch(`${API_BASE}/api/chart/${code}?minute=${period}`)
         .then(res => {
           if (!res.ok) throw new Error(`HTTP error: ${res.status}`);
@@ -122,6 +124,7 @@ function App() {
         })
         .then(json => {
           setChartData(mapChartData(json, true));
+          setSignals([]);
           setLoading(false);
         })
         .catch(err => {
@@ -142,6 +145,13 @@ function App() {
       })
       .then(json => {
         setChartData(mapChartData(json));
+        if (json.signals) setSignals(json.signals.map((s: Record<string, unknown>) => ({
+          time: s.date as string,
+          type: s.type as 'buy' | 'sell',
+          indicator: s.indicator as string,
+          price: s.price as number,
+          reason: s.reason as string,
+        })));
         setLoading(false);
 
         // 2단계: 더 많은 과거 데이터 백그라운드 로딩
@@ -149,7 +159,16 @@ function App() {
           fetch(`${API_BASE}/api/chart/${code}?days=${config.full}&period=${period}`)
             .then(res => res.ok ? res.json() : null)
             .then(fullJson => {
-              if (fullJson) setChartData(mapChartData(fullJson));
+              if (fullJson) {
+                setChartData(mapChartData(fullJson));
+                if (fullJson.signals) setSignals(fullJson.signals.map((s: Record<string, unknown>) => ({
+                  time: s.date as string,
+                  type: s.type as 'buy' | 'sell',
+                  indicator: s.indicator as string,
+                  price: s.price as number,
+                  reason: s.reason as string,
+                })));
+              }
             })
             .catch(() => { });
         }
@@ -303,20 +322,44 @@ function App() {
         activeCode={stockCode}
       />
 
-      {/* MA 범례 (분봉에서는 숨김) */}
-      {!isMinuteMode && (
-        <div className="ma-legend">
-          <span className="ma-item ma-5">MA5</span>
-          <span className="ma-item ma-20">MA20</span>
-          <span className="ma-item ma-60">MA60</span>
-          <span className="ma-item ma-120">MA120</span>
-        </div>
-      )}
+      {/* MA 범례 + 분석 토글 */}
+      <div className="chart-legend-bar">
+        {!isMinuteMode && (
+          <div className="ma-legend">
+            <span className="ma-item ma-5">MA5</span>
+            <span className="ma-item ma-20">MA20</span>
+            <span className="ma-item ma-60">MA60</span>
+            <span className="ma-item ma-120">MA120</span>
+          </div>
+        )}
+        {!isMinuteMode && (
+          <div className="signal-toggles">
+            {(['RSI', 'BB', 'MACD', 'STOCH', 'EMA'] as const).map(ind => (
+              <button
+                key={ind}
+                className={`signal-btn ${activeIndicators.includes(ind) ? 'active' : ''}`}
+                data-indicator={ind}
+                onClick={() => setActiveIndicators(prev =>
+                  prev.includes(ind) ? prev.filter(x => x !== ind) : [...prev, ind]
+                )}
+              >
+                {ind}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
 
       {/* 차트 */}
       <main className="chart-container">
         {loading && <div className="loading-overlay">로딩 중...</div>}
-        <StockChart data={convertedChartData} realtimePrice={realtimePrice} isMinute={isMinuteMode} />
+        <StockChart
+          data={convertedChartData}
+          realtimePrice={realtimePrice}
+          isMinute={isMinuteMode}
+          signals={signals}
+          activeIndicators={activeIndicators}
+        />
       </main>
 
       {/* 분봉 안내 메시지 */}
