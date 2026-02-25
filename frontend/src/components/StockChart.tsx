@@ -5,11 +5,13 @@ import {
     CandlestickSeries,
     LineSeries,
     HistogramSeries,
+    createSeriesMarkers,
 } from 'lightweight-charts';
 import type {
     IChartApi,
     Time,
     ISeriesApi,
+    SeriesMarker,
 } from 'lightweight-charts';
 
 // [데이터 타입 정의]
@@ -34,22 +36,49 @@ export interface RealtimePrice {
     acc_volume: number;
 }
 
+export interface Signal {
+    time: string | number;  // 변환된 시간
+    type: 'buy' | 'sell';
+    indicator: string;      // "RSI" | "BB" | "MACD" | "STOCH" | "EMA"
+    price: number;
+    reason: string;
+}
+
 interface StockChartProps {
     data: ChartData[];
     realtimePrice?: RealtimePrice | null;
     isMinute?: boolean;
+    signals?: Signal[];
+    activeIndicators?: string[];
 }
 
-const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute = false }) => {
+const StockChart: React.FC<StockChartProps> = ({
+    data,
+    realtimePrice,
+    isMinute = false,
+    signals = [],
+    activeIndicators = [],
+}) => {
     const chartContainerRef = useRef<HTMLDivElement>(null);
     const chartRef = useRef<IChartApi | null>(null);
     const candleRef = useRef<ISeriesApi<"Candlestick"> | null>(null);
     const volumeRef = useRef<ISeriesApi<"Histogram"> | null>(null);
+    const tooltipRef = useRef<HTMLDivElement | null>(null);
 
     useEffect(() => {
         if (!chartContainerRef.current) return;
 
         const container = chartContainerRef.current;
+
+        // 툴팁 엘리먼트 생성
+        let tooltip = tooltipRef.current;
+        if (!tooltip) {
+            tooltip = document.createElement('div');
+            tooltip.className = 'signal-tooltip';
+            tooltip.style.display = 'none';
+            container.appendChild(tooltip);
+            tooltipRef.current = tooltip;
+        }
 
         const chart = createChart(container, {
             layout: {
@@ -119,7 +148,7 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute =
             borderVisible: false,
         });
 
-        // 4. 데이터 주입 (time은 App.tsx에서 이미 변환 완료)
+        // 4. 데이터 주입
         if (data && data.length > 0) {
             candleSeries.setData(data.map(d => ({
                 time: d.time as Time,
@@ -144,6 +173,48 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute =
                     : 'rgba(25,118,210,0.5)',
             })));
 
+            // ── 5. Buy/Sell 마커 설정 ──
+            if (activeIndicators.length > 0 && signals.length > 0) {
+                const filteredSignals = signals.filter(s =>
+                    activeIndicators.includes(s.indicator)
+                );
+
+                // 시간+타입별 그룹화 → 중복 카운트
+                const groupKey = (s: Signal) => `${s.time}|${s.type}`;
+                const grouped = new Map<string, Signal[]>();
+                for (const s of filteredSignals) {
+                    const key = groupKey(s);
+                    if (!grouped.has(key)) grouped.set(key, []);
+                    grouped.get(key)!.push(s);
+                }
+
+                const markers: SeriesMarker<Time>[] = [];
+                for (const [, group] of grouped) {
+                    const first = group[0];
+                    const count = group.length;
+                    const isBuy = first.type === 'buy';
+                    const text = count > 1 ? `${isBuy ? 'BUY' : 'SELL'} ×${count}` : (isBuy ? 'BUY' : 'SELL');
+
+                    markers.push({
+                        time: first.time as Time,
+                        position: isBuy ? 'belowBar' : 'aboveBar',
+                        color: isBuy ? '#26a69a' : '#ef5350',
+                        shape: isBuy ? 'arrowUp' : 'arrowDown',
+                        text,
+                        size: count > 1 ? 2 : 1,
+                    });
+                }
+
+                // 시간순 정렬 필수
+                markers.sort((a, b) => {
+                    const ta = typeof a.time === 'string' ? a.time : String(a.time);
+                    const tb = typeof b.time === 'string' ? b.time : String(b.time);
+                    return ta < tb ? -1 : ta > tb ? 1 : 0;
+                });
+
+                createSeriesMarkers(candleSeries, markers);
+            }
+
             // 기본 표시 범위
             const visibleBars = Math.min(isMinute ? data.length : 190, data.length);
             chart.timeScale().setVisibleLogicalRange({
@@ -152,7 +223,53 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute =
             });
         }
 
-        // 5. 리사이즈
+        // ── 6. 크로스헤어 이동 시 시그널 툴팁 ──
+        if (activeIndicators.length > 0 && signals.length > 0 && tooltip) {
+            const filteredSignals = signals.filter(s =>
+                activeIndicators.includes(s.indicator)
+            );
+
+            chart.subscribeCrosshairMove((param) => {
+                if (!param.time || !tooltip) {
+                    tooltip!.style.display = 'none';
+                    return;
+                }
+
+                const timeStr = typeof param.time === 'object'
+                    ? `${param.time.year}-${String(param.time.month).padStart(2, '0')}-${String(param.time.day).padStart(2, '0')}`
+                    : String(param.time);
+
+                const matching = filteredSignals.filter(s => {
+                    const st = typeof s.time === 'string' ? s.time : String(s.time);
+                    return st === timeStr;
+                });
+
+                if (matching.length === 0) {
+                    tooltip!.style.display = 'none';
+                    return;
+                }
+
+                const lines = matching.map(s => {
+                    const icon = s.type === 'buy' ? '▲' : '▼';
+                    const color = s.type === 'buy' ? '#26a69a' : '#ef5350';
+                    return `<span style="color:${color}">${icon} ${s.indicator}</span> ${s.reason}`;
+                });
+
+                tooltip!.innerHTML = lines.join('<br/>');
+                tooltip!.style.display = 'block';
+
+                // 위치 계산
+                const point = param.point;
+                if (point) {
+                    const left = point.x + 16;
+                    const top = point.y - 10;
+                    tooltip!.style.left = `${left}px`;
+                    tooltip!.style.top = `${top}px`;
+                }
+            });
+        }
+
+        // 7. 리사이즈
         const ro = new ResizeObserver(entries => {
             for (const entry of entries) {
                 const { width, height } = entry.contentRect;
@@ -164,8 +281,9 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute =
         return () => {
             ro.disconnect();
             chart.remove();
+            // 툴팁은 유지 (container 안에 있으므로 chart.remove와 무관)
         };
-    }, [data, isMinute]);
+    }, [data, isMinute, signals, activeIndicators]);
 
     // 실시간 가격 업데이트 (캔들 + 거래량) — 일봉 전용
     useEffect(() => {
@@ -174,7 +292,6 @@ const StockChart: React.FC<StockChartProps> = ({ data, realtimePrice, isMinute =
         const today = new Date().toISOString().split('T')[0];
         const lastDate = data[data.length - 1].time;
 
-        // 마지막 캔들이 오늘이 아니면 (휴장) 새 캔들 생성 방지
         if (lastDate !== today) return;
 
         candleRef.current.update({

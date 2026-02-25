@@ -14,7 +14,7 @@ import math
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
 from data_loader import get_daily_ohlcv, get_current_price, get_overseas_daily_ohlcv, get_minute_ohlcv, get_overseas_minute_ohlcv
-from utils import add_all_indicators
+from utils import add_all_indicators, generate_signals
 from stock_list import search_stocks, load_stock_list, refresh_stock_list, get_stock_market
 from exchange_rate import get_exchange_rate
 
@@ -191,16 +191,21 @@ def get_chart_data(code: str, days: int = 365, period: str = "D", minute: int | 
             raise HTTPException(status_code=404, detail="데이터를 찾을 수 없습니다.")
 
         df = add_all_indicators(df)
+
+        # 시그널 생성 (일봉/주봉/월봉용)
+        signals = generate_signals(df)
+
         df['Date'] = pd.to_datetime(df['Date']).dt.strftime('%Y-%m-%d')
 
         raw_result = df.to_dict(orient="records")
         cleaned_result = clean_json_data(raw_result)
 
-        print(f"[성공] {code} 데이터 전송 준비 완료 ({len(cleaned_result)}건)")
+        print(f"[성공] {code} 데이터 전송 준비 완료 ({len(cleaned_result)}건, 시그널 {len(signals)}건)")
         return {
             "code": code,
             "count": len(cleaned_result),
-            "data": cleaned_result
+            "data": cleaned_result,
+            "signals": clean_json_data(signals)
         }
 
     except HTTPException:
